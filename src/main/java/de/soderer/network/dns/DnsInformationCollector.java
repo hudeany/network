@@ -317,6 +317,20 @@ public class DnsInformationCollector {
 	}
 
 	/**
+	 * Extracts the host of a URL. More tolerant than {@link java.net.URI}, which rejects blanks in the path and
+	 * does not accept host names with underscores or non ASCII characters.
+	 *
+	 * @param urlOrHost
+	 *            a URL, or only a host name or IP address, optionally with port. For an email address the domain is returned
+	 * @return host name or IP address (IPv6 without brackets)
+	 * @throws IllegalArgumentException
+	 *             if there is no valid host
+	 */
+	public static String getHost(final String urlOrHost) {
+		return parseHostAndPort(urlOrHost).host();
+	}
+
+	/**
 	 * Extracts host and port of a URL. More tolerant than {@link java.net.URI}, which rejects blanks in the
 	 * path and does not accept host names with underscores or non ASCII characters.
 	 *

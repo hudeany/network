@@ -15,6 +15,7 @@ A lightweight Java library for **HTTP requests**, **TLS certificate checks** and
 - **Flexible TLS checks**: system truststore, own truststore (PKCS12 or JKS) or PEM certificate, trust on first use, or no check for test stages
 - **HTTP request parser** for simple servers, hardened against oversized and smuggled requests
 - **DNS client**: queries all common record types (A, MX, TXT, CAA, HTTPS, ...) with TTL, or collects all DNS information about a URL
+- **DKIM key check**: looks up public DKIM keys in DNS and checks whether a private key belongs to them
 - **Network tools**: connection test (also through a proxy), ping, Wake-on-LAN, validation of IP addresses, host names and email addresses
 
 ## Contents
@@ -31,6 +32,7 @@ A lightweight Java library for **HTTP requests**, **TLS certificate checks** and
 - [TLS certificate checks](#tls-certificate-checks)
 - [Parse HTTP requests on server side](#parse-http-requests-on-server-side)
 - [DNS queries](#dns-queries)
+- [DKIM keys](#dkim-keys)
 - [Network tools](#network-tools)
 
 ## Installation
@@ -252,6 +254,29 @@ final DnsInformation information = new DnsInformationCollector().collect("https:
 A name that does not exist is no exception, check `response.getResponseCodeName()` (`NXDOMAIN`). An `IOException` is thrown, if no DNS server answers.
 
 DNS has no reliable query for "everything", so `DnsInformationCollector` queries all known types separately. Entries below other names, like further subdomains or DKIM keys, cannot be found without knowing their names.
+
+## DKIM keys
+
+The package `de.soderer.network.dkim` looks up public DKIM keys (RSA and Ed25519) in DNS and compares them with private keys.
+
+```java
+final DkimKeyClient dkimKeyClient = new DkimKeyClient();
+
+// Key of a known selector ("mail._domainkey.example.com"), null if there is none
+final DkimKey key = dkimKeyClient.getKey("example.com", "mail");
+System.out.println(key.getKeyType() + " " + key.getKeyBits() + " " + key.getProblems());
+
+// Does the private key belong to it?
+final PrivateKey privateKey = DkimPrivateKeyReader.readPrivateKey(Path.of("dkim.pem"), null);
+System.out.println(key.matches(privateKey));
+
+// Unknown selector: try the usual ones of common mail servers and providers
+final DkimSearchResult result = dkimKeyClient.findKeys("example.com", null);
+```
+
+DNS cannot list the selectors of a domain, so a search only finds keys with usual selectors. The selector of a key in use is contained as `s=` in the header `DKIM-Signature` of every signed email.
+
+Private keys are read from PEM files in the formats PKCS#8 (also encrypted) and PKCS#1 (not encrypted).
 
 ## Network tools
 

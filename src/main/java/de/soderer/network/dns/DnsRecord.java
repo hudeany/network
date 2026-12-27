@@ -1,5 +1,8 @@
 package de.soderer.network.dns;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+
 /**
  * A single DNS resource record of a {@link DnsResponse}.
  *
@@ -41,5 +44,39 @@ public record DnsRecord(String name, int typeCode, long ttlSeconds, String value
 	 */
 	public boolean hasSameContent(final DnsRecord other) {
 		return other != null && typeCode == other.typeCode && name.equalsIgnoreCase(other.name) && value.equals(other.value);
+	}
+
+	/**
+	 * Returns the content of a TXT record: its text parts joined without separator, quotes and escape sequences.
+	 * Long texts are always split into parts of up to 255 bytes, which belong together (e.g. RFC 7208, section 3.3).
+	 *
+	 * @return the text, for other record types the unchanged value
+	 */
+	public String getText() {
+		if (getType() != DnsRecordType.TXT) {
+			return value;
+		}
+		// Collected as bytes, because an UTF-8 character may be split into several escape sequences or even text parts
+		final ByteArrayOutputStream text = new ByteArrayOutputStream();
+		boolean withinQuotes = false;
+		int position = 0;
+		while (position < value.length()) {
+			final int codePoint = value.codePointAt(position);
+			position += Character.charCount(codePoint);
+			if (codePoint == '"') {
+				withinQuotes = !withinQuotes;
+			} else if (codePoint == '\\' && position < value.length()) {
+				if (Character.isDigit(value.charAt(position))) {
+					text.write(Integer.parseInt(value.substring(position, position + 3)));
+					position += 3;
+				} else {
+					text.write(value.charAt(position));
+					position++;
+				}
+			} else if (withinQuotes) {
+				text.writeBytes(Character.toString(codePoint).getBytes(StandardCharsets.UTF_8));
+			}
+		}
+		return text.toString(StandardCharsets.UTF_8);
 	}
 }

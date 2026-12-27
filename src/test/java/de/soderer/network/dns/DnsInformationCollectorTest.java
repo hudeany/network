@@ -197,6 +197,12 @@ public class DnsInformationCollectorTest {
 		assertHost("real.com", -1, "https://fake.com@real.com/");
 	}
 
+	@Test
+	public void testGetHost() {
+		assertEquals("example.com", DnsInformationCollector.getHost("https://example.com:81/path"));
+		assertEquals("example.com", DnsInformationCollector.getHost("user@example.com"));
+	}
+
 	private static void assertHost(final String expectedHost, final int expectedPort, final String url) {
 		assertEquals(new DnsInformationCollector.HostAndPort(expectedHost, expectedPort), DnsInformationCollector.parseHostAndPort(url));
 	}
