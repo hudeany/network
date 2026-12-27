@@ -331,6 +331,19 @@ public class DnsInformationCollector {
 	}
 
 	/**
+	 * Extracts the port of a URL.
+	 *
+	 * @param urlOrHost
+	 *            a URL, or only a host name or IP address, optionally with port
+	 * @return the port, -1 if none is contained
+	 * @throws IllegalArgumentException
+	 *             if there is no valid host
+	 */
+	public static int getPort(final String urlOrHost) {
+		return parseHostAndPort(urlOrHost).port();
+	}
+
+	/**
 	 * Extracts host and port of a URL. More tolerant than {@link java.net.URI}, which rejects blanks in the
 	 * path and does not accept host names with underscores or non ASCII characters.
 	 *

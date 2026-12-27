@@ -16,6 +16,7 @@ A lightweight Java library for **HTTP requests**, **TLS certificate checks** and
 - **HTTP request parser** for simple servers, hardened against oversized and smuggled requests
 - **DNS client**: queries all common record types (A, MX, TXT, CAA, HTTPS, ...) with TTL, or collects all DNS information about a URL
 - **DKIM key check**: looks up public DKIM keys in DNS and checks whether a private key belongs to them
+- **TLS information**: shows the negotiated connection, the certificates with their problems and the TLS versions accepted by a server
 - **Network tools**: connection test (also through a proxy), ping, Wake-on-LAN, validation of IP addresses, host names and email addresses
 
 ## Contents
@@ -30,6 +31,7 @@ A lightweight Java library for **HTTP requests**, **TLS certificate checks** and
   - [Proxy](#proxy)
   - [HTTP/2](#http2)
 - [TLS certificate checks](#tls-certificate-checks)
+- [TLS information](#tls-information)
 - [Parse HTTP requests on server side](#parse-http-requests-on-server-side)
 - [DNS queries](#dns-queries)
 - [DKIM keys](#dkim-keys)
@@ -210,6 +212,23 @@ To trust a self-signed server certificate later, its certificate can be saved to
 ```java
 TrustManagerUtilities.createTrustStoreFile("myserver.local:8443", 443, new File("myserver.p12"), "changeit".toCharArray(), Proxy.NO_PROXY);
 ```
+
+## TLS information
+
+The package `de.soderer.network.tls` shows how a server is configured, also if its certificate is not valid:
+
+```java
+// null for the system's default proxy
+final TlsInformation information = new TlsInformationCollector(null).collect("https://www.example.com");
+System.out.println(information.version() + " " + information.cipherSuite());
+System.out.println(information.problems());        // e.g. [EXPIRED, HOST_NAME_MISMATCH]
+System.out.println(information.versionSupport());  // {TLSv1.3=ACCEPTED, TLSv1.2=ACCEPTED, TLSv1.1=REJECTED, TLSv1=REJECTED}
+
+final TlsCertificate certificate = information.certificates().get(0);
+System.out.println(certificate.getAlternativeNames() + " " + certificate.getValidUntil() + " " + certificate.getSha256Fingerprint());
+```
+
+If the handshake fails, `handshakeError()` contains the reason, and the list of certificates may be empty. An `IOException` is only thrown if there is no connection at all. It is not checked whether a certificate was revoked.
 
 ## Parse HTTP requests on server side
 
