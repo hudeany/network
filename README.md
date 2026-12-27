@@ -14,6 +14,7 @@ A lightweight Java library for **HTTP requests**, **TLS certificate checks** and
 - **Proxy support** including proxy authentication
 - **Flexible TLS checks**: system truststore, own truststore (PKCS12 or JKS) or PEM certificate, trust on first use, or no check for test stages
 - **HTTP request parser** for simple servers, hardened against oversized and smuggled requests
+- **DNS client**: queries all common record types (A, MX, TXT, CAA, HTTPS, ...) with TTL, or collects all DNS information about a URL
 - **Network tools**: connection test (also through a proxy), ping, Wake-on-LAN, validation of IP addresses, host names and email addresses
 
 ## Contents
@@ -29,6 +30,7 @@ A lightweight Java library for **HTTP requests**, **TLS certificate checks** and
   - [HTTP/2](#http2)
 - [TLS certificate checks](#tls-certificate-checks)
 - [Parse HTTP requests on server side](#parse-http-requests-on-server-side)
+- [DNS queries](#dns-queries)
 - [Network tools](#network-tools)
 
 ## Installation
@@ -228,6 +230,28 @@ System.out.println(request.getPostParameters());                        // {item
 ```
 
 For a socket, pass `socket.getInputStream()` and also set `socket.setSoTimeout(...)`, so a single stalled read cannot block forever.
+
+## DNS queries
+
+The package `de.soderer.network.dns` contains a small DNS client. Unlike `InetAddress` it supports all common record types including their TTL. By default, the DNS servers configured in the operating system are used.
+
+```java
+// Single record type
+final DnsResponse response = new DnsClient().query("example.com", DnsRecordType.MX);
+for (final DnsRecord dnsRecord : response.answers()) {
+	System.out.println(dnsRecord.name() + " " + dnsRecord.ttlSeconds() + " " + dnsRecord.getTypeName() + " " + dnsRecord.value());
+}
+
+// Special DNS server
+new DnsClient(List.of(new InetSocketAddress("192.168.0.1", 53))).withTimeoutMillis(1000);
+
+// All information about the host of a URL, its zone, mail policies and the names of its IP addresses
+final DnsInformation information = new DnsInformationCollector().collect("https://www.example.com/path");
+```
+
+A name that does not exist is no exception, check `response.getResponseCodeName()` (`NXDOMAIN`). An `IOException` is thrown, if no DNS server answers.
+
+DNS has no reliable query for "everything", so `DnsInformationCollector` queries all known types separately. Entries below other names, like further subdomains or DKIM keys, cannot be found without knowing their names.
 
 ## Network tools
 
