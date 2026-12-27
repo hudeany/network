@@ -216,6 +216,15 @@ public class DkimKeyClientTest {
 	}
 
 	@Test
+	public void testFindKeyWithYearSelector() throws Exception {
+		final TestDnsClient dnsClient = new TestDnsClient().withText("dkim-2021._domainkey.example.com", "v=DKIM1; p=").withText("mail2020._domainkey.example.com", "v=DKIM1; p=");
+		final List<String> selectors = new DkimKeyClient(dnsClient).findKeys("example.com", null).keys().stream().map(DkimKey::getSelector).toList();
+		assertEquals(2, selectors.size());
+		assertTrue(selectors.contains("dkim-2021"));
+		assertTrue(selectors.contains("mail2020"));
+	}
+
+	@Test
 	public void testTextOfDnsRecord() {
 		assertEquals("a\"b\\c d\u00FC\u001Bz", new DnsRecord("a", 16, 1, "\"a\\\"b\\\\c \" \"d\\195\\188\\027z\"").getText());
 		assertEquals("1.2.3.4", new DnsRecord("a", 1, 1, "1.2.3.4").getText());

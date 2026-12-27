@@ -82,7 +82,7 @@ public class DkimKeyClient {
 	public static List<String> getCommonSelectors() {
 		final Set<String> selectors = new LinkedHashSet<>(COMMON_SELECTORS);
 		for (int year = Year.now().getValue(); year >= FIRST_YEAR; year--) {
-			for (final String prefix : new String[] { "", "dkim", "mail", "s", "k" }) {
+			for (final String prefix : new String[] { "", "dkim", "dkim-", "mail", "mail-", "s", "k", "rsa-", "ed-" }) {
 				selectors.add(prefix + year);
 			}
 		}
