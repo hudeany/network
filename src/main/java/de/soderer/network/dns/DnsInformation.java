@@ -14,6 +14,11 @@ import java.util.Map;
  *            and for short names of the local network, which were completed by a search domain
  * @param dnsServers
  *            the DNS servers used
+ * @param answeringDnsServer
+ *            the one of these DNS servers, which answered the first query, or null if none did
+ * @param finalResolver
+ *            the resolver the DNS server forwards the queries to. Null if it could not be determined or was not requested, see
+ *            {@link DnsInformationCollector#setFinalResolverDetection(boolean)}
  * @param systemAddresses
  *            the IP addresses the operating system determines for the host. They may differ from the DNS records, e.g. because
  *            of an entry in the "hosts" file. Empty if the operating system cannot resolve the host
@@ -26,7 +31,7 @@ import java.util.Map;
  * @param durationMillis
  *            duration of all queries in milliseconds
  */
-public record DnsInformation(String host, String queriedName, List<InetSocketAddress> dnsServers, List<String> systemAddresses, List<Section> sections, boolean authenticated, String errorMessage, long durationMillis) {
+public record DnsInformation(String host, String queriedName, List<InetSocketAddress> dnsServers, InetSocketAddress answeringDnsServer, DnsResolver finalResolver, List<String> systemAddresses, List<Section> sections, boolean authenticated, String errorMessage, long durationMillis) {
 	/**
 	 * Kind of a {@link Section}.
 	 */

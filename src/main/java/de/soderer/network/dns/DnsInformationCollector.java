@@ -2,6 +2,7 @@ package de.soderer.network.dns;
 
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,7 +53,12 @@ public class DnsInformationCollector {
 
 	private static final int DEFAULT_TLS_PORT = 443;
 
+	/** The detection of the final resolver is only additional information, so it must not delay the result for long */
+	private static final int MAX_RESOLVER_TIMEOUT_MILLIS = 1000;
+
 	private final DnsClient dnsClient;
+
+	private volatile boolean finalResolverDetection = false;
 
 	/**
 	 * Host and port of a URL.
@@ -87,6 +93,38 @@ public class DnsInformationCollector {
 	 */
 	public DnsInformationCollector(final DnsClient dnsClient) {
 		this.dnsClient = dnsClient;
+	}
+
+	/**
+	 * Returns whether the resolver behind the configured DNS server is determined.
+	 *
+	 * @return true, if it is determined
+	 */
+	public boolean isFinalResolverDetection() {
+		return finalResolverDetection;
+	}
+
+	/**
+	 * Sets whether the resolver behind the configured DNS server is determined, see {@link DnsResolverFinder}. This is
+	 * switched off by default, because it sends additional queries to name servers of Akamai or Google.
+	 *
+	 * @param finalResolverDetection
+	 *            true to determine the resolver
+	 */
+	public void setFinalResolverDetection(final boolean finalResolverDetection) {
+		this.finalResolverDetection = finalResolverDetection;
+	}
+
+	/**
+	 * Sets whether the resolver behind the configured DNS server is determined, see {@link #setFinalResolverDetection(boolean)}.
+	 *
+	 * @param newFinalResolverDetection
+	 *            true to determine the resolver
+	 * @return this collector for method chaining
+	 */
+	public DnsInformationCollector withFinalResolverDetection(final boolean newFinalResolverDetection) {
+		setFinalResolverDetection(newFinalResolverDetection);
+		return this;
 	}
 
 	/**
@@ -127,16 +165,22 @@ public class DnsInformationCollector {
 		final List<Section> sections = new ArrayList<>();
 		boolean authenticated = false;
 		String errorMessage = null;
+		InetSocketAddress answeringDnsServer = null;
+		DnsResolver finalResolver = null;
 		final ExecutorService executorService = Executors.newFixedThreadPool(PARALLEL_QUERIES, runnable -> {
 			final Thread thread = new Thread(runnable, "DnsInformationCollector");
 			thread.setDaemon(true);
 			return thread;
 		});
 		try {
+			Future<DnsResolver> finalResolverFuture = null;
 			if (!isIpAddress) {
 				// Also checks whether a DNS server is reachable at all, before many queries run into their timeouts
 				final String zone = determineZone(queriedName);
-				authenticated = dnsClient.query(queriedName, DnsRecordType.A).authenticated();
+				final DnsResponse addressResponse = dnsClient.query(queriedName, DnsRecordType.A);
+				authenticated = addressResponse.authenticated();
+				answeringDnsServer = addressResponse.server();
+				finalResolverFuture = startFinalResolverDetection(executorService, answeringDnsServer);
 
 				final List<Query> hostQueries = createQueries(queriedName, HOST_TYPES);
 				hostQueries.add(createServiceQuery("_" + (hostAndPort.port() > 0 ? hostAndPort.port() : DEFAULT_TLS_PORT) + "._tcp." + queriedName, DnsRecordType.TLSA));
@@ -166,7 +210,8 @@ public class DnsInformationCollector {
 			if (!ipAddresses.isEmpty()) {
 				if (isIpAddress) {
 					// Fails fast if no DNS server is reachable, like determineZone() above
-					dnsClient.query(getReverseName(host), DnsRecordType.PTR);
+					answeringDnsServer = dnsClient.query(getReverseName(host), DnsRecordType.PTR).server();
+					finalResolverFuture = startFinalResolverDetection(executorService, answeringDnsServer);
 				}
 				final List<Query> reverseQueries = new ArrayList<>();
 				for (final String ipAddress : ipAddresses) {
@@ -174,13 +219,33 @@ public class DnsInformationCollector {
 				}
 				sections.add(executeQueries(executorService, SectionType.REVERSE, queriedName, reverseQueries));
 			}
+
+			if (finalResolverFuture != null) {
+				try {
+					finalResolver = finalResolverFuture.get();
+				} catch (@SuppressWarnings("unused") final ExecutionException e) {
+					// Only additional information, which must not prevent the result of all other queries
+				}
+			}
 		} catch (final IOException e) {
 			errorMessage = e.getMessage();
 		} finally {
 			executorService.shutdownNow();
 		}
 
-		return new DnsInformation(host, queriedName, dnsClient.getServers(), List.copyOf(systemAddresses), List.copyOf(sections), authenticated, errorMessage, (System.nanoTime() - start) / 1_000_000L);
+		return new DnsInformation(host, queriedName, dnsClient.getServers(), answeringDnsServer, finalResolver, List.copyOf(systemAddresses), List.copyOf(sections), authenticated, errorMessage, (System.nanoTime() - start) / 1_000_000L);
+	}
+
+	/**
+	 * Determines the resolver in parallel to the other queries. Only the given server is asked, because the others may
+	 * forward to different resolvers.
+	 */
+	private Future<DnsResolver> startFinalResolverDetection(final ExecutorService executorService, final InetSocketAddress dnsServer) throws IOException {
+		if (!finalResolverDetection) {
+			return null;
+		}
+		final DnsClient resolverClient = new DnsClient(List.of(dnsServer)).withTimeoutMillis(Math.min(dnsClient.getTimeoutMillis(), MAX_RESOLVER_TIMEOUT_MILLIS));
+		return executorService.submit(() -> new DnsResolverFinder(resolverClient).find());
 	}
 
 	/**

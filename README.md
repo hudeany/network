@@ -268,11 +268,16 @@ new DnsClient(List.of(new InetSocketAddress("192.168.0.1", 53))).withTimeoutMill
 
 // All information about the host of a URL, its zone, mail policies and the names of its IP addresses
 final DnsInformation information = new DnsInformationCollector().collect("https://www.example.com/path");
+
+// Additionally determine the resolver behind a forwarding DNS server like a router
+final DnsResolver finalResolver = new DnsInformationCollector().withFinalResolverDetection(true).collect("https://www.example.com/path").finalResolver();
 ```
 
 A name that does not exist is no exception, check `response.getResponseCodeName()` (`NXDOMAIN`). An `IOException` is thrown, if no DNS server answers.
 
 DNS has no reliable query for "everything", so `DnsInformationCollector` queries all known types separately. Entries below other names, like further subdomains or DKIM keys, cannot be found without knowing their names.
+
+The configured DNS server is often only a router, which forwards the queries. `DnsResolverFinder` determines the resolver at the end of this chain: it queries the special name `whoami.akamai.net` (or `o-o.myaddr.l.google.com`, if the former gives no result), whose name server answers with the IP address it was queried from. This is the outgoing address of the resolver, which may differ from the one configured in the router. Because of the additional queries to Akamai or Google, `DnsInformationCollector` only does this on request.
 
 ## DKIM keys
 

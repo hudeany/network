@@ -150,8 +150,10 @@ public class DnsInformationCollectorTest {
 			server.mode = TestDnsServer.Mode.SILENT;
 			final DnsClient dnsClient = new DnsClient(List.of(server.getAddress())).withTimeoutMillis(100);
 			for (final String host : List.of("localhost", "192.0.2.1")) {
-				final DnsInformation information = new DnsInformationCollector(dnsClient).collect(host);
+				final DnsInformation information = new DnsInformationCollector(dnsClient).withFinalResolverDetection(true).collect(host);
 				assertNotNull(information.errorMessage());
+				assertNull(information.answeringDnsServer());
+				assertNull(information.finalResolver());
 				assertTrue(information.sections().isEmpty());
 				assertFalse(information.isHostFound());
 			}
@@ -172,6 +174,41 @@ public class DnsInformationCollectorTest {
 				}
 			};
 			assertEquals("Timeout", new DnsInformationCollector(dnsClient).collect("example.invalid").sections().get(0).failedQueries().get("HTTPS"));
+		}
+	}
+
+	@Test
+	public void testFinalResolver() throws Exception {
+		try (TestDnsServer server = new TestDnsServer()) {
+			server.add("example.invalid", DnsRecordType.SOA, TestDnsServer.soa())
+				.add(DnsResolverFinder.AKAMAI_NAME, DnsRecordType.A, bytes(192, 0, 2, 53));
+			final DnsInformationCollector collector = new DnsInformationCollector(new DnsClient(List.of(server.getAddress())));
+			assertFalse(collector.isFinalResolverDetection());
+			// Not requested, so no foreign service may be asked
+			final DnsInformation informationWithoutResolver = collector.collect("example.invalid");
+			assertNull(informationWithoutResolver.finalResolver());
+			assertEquals(server.getAddress(), informationWithoutResolver.answeringDnsServer());
+
+			collector.withFinalResolverDetection(true);
+			assertTrue(collector.isFinalResolverDetection());
+			for (final String host : List.of("example.invalid", "192.0.2.1")) {
+				final DnsInformation information = collector.collect(host);
+				assertEquals(new DnsResolver("192.0.2.53", null), information.finalResolver());
+				assertEquals(server.getAddress(), information.answeringDnsServer());
+			}
+		}
+	}
+
+	@Test
+	public void testAnsweringDnsServer() throws Exception {
+		try (TestDnsServer refusingServer = new TestDnsServer(); TestDnsServer server = new TestDnsServer()) {
+			refusingServer.mode = TestDnsServer.Mode.REFUSE;
+			server.add("example.invalid", DnsRecordType.SOA, TestDnsServer.soa())
+				.add(DnsResolverFinder.AKAMAI_NAME, DnsRecordType.A, bytes(192, 0, 2, 53));
+			final DnsClient dnsClient = new DnsClient(List.of(refusingServer.getAddress(), server.getAddress()));
+			final DnsInformation information = new DnsInformationCollector(dnsClient).withFinalResolverDetection(true).collect("example.invalid");
+			assertEquals(server.getAddress(), information.answeringDnsServer());
+			assertEquals("192.0.2.53", information.finalResolver().ipAddress());
 		}
 	}
 
